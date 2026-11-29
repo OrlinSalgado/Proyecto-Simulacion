@@ -1,0 +1,50 @@
+# main.py
+import ctypes
+import sys
+import pygame
+from config import ALTO, ANCHO, FPS, TITULO
+from screens.inicio import PantallaInicio
+
+
+def main():
+    if sys.platform == "win32":
+        try:
+            ctypes.windll.shcore.SetProcessDpiAwareness(1)  # o SetProcessDpiAwarenessContext(-4) en Windows 10/11
+        except Exception:
+            try:
+                ctypes.windll.user32.SetProcessDPIAware()
+            except Exception:
+                pass
+    pygame.init()
+    pygame.display.set_caption(TITULO)
+    pantalla = pygame.display.set_mode((ANCHO, ALTO))
+    reloj = pygame.time.Clock()
+
+    pantallas = {
+        "inicio": PantallaInicio(),
+        # Aquí irás agregando: "configuracion", "escenario", "simulacion", "resultados", "comparacion"
+    }
+    pantalla_actual = "inicio"
+
+    while True:
+        # dt en segundos (útil para física/movimiento independiente del FPS)
+        dt = reloj.tick(FPS) / 1000.0
+
+        for evento in pygame.event.get():
+            if evento.type == pygame.QUIT:
+                pygame.quit()
+                sys.exit()
+
+            siguiente = pantallas[pantalla_actual].manejar_evento(evento)
+            if siguiente in pantallas:
+                pantalla_actual = siguiente
+            elif siguiente is not None:
+                print(f"[DEBUG] Navegación solicitada hacia: '{siguiente}' (aún no implementada)")
+
+        pantallas[pantalla_actual].actualizar(dt)
+        pantallas[pantalla_actual].dibujar(pantalla)
+        pygame.display.flip()
+
+
+if __name__ == "__main__":
+    main()
