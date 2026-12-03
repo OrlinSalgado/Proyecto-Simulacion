@@ -3,7 +3,11 @@ import ctypes
 import sys
 import pygame
 from config import ALTO, ANCHO, FPS, TITULO
+from estado_simulacion import ConfiguracionEscenario
+from screens.configuracion import PantallaConfiguracion
+from screens.informacion import PantallaInformacion
 from screens.inicio import PantallaInicio
+
 
 
 def main():
@@ -19,9 +23,12 @@ def main():
     pygame.display.set_caption(TITULO)
     pantalla = pygame.display.set_mode((ANCHO, ALTO))
     reloj = pygame.time.Clock()
+    estado_escenario = ConfiguracionEscenario()
 
     pantallas = {
         "inicio": PantallaInicio(),
+        "configuracion": PantallaConfiguracion(estado_escenario),
+        "informacion": PantallaInformacion(),
         # Aquí irás agregando: "configuracion", "escenario", "simulacion", "resultados", "comparacion"
     }
     pantalla_actual = "inicio"

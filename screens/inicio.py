@@ -1,5 +1,6 @@
 # screens/inicio.py   pantalla inicial
 import pygame
+from ui import BarraLateral
 from config import (
     ALTO,
     ANCHO,
@@ -18,6 +19,7 @@ from config import (
     TEXTO_OSCURO,
     TEXTO_SECUNDARIO,
     VERDE_SALIDA,
+    BORDE_SUAVE,
 )
 from ui import Boton, TarjetaAcceso, cargar_fuente
 
@@ -37,6 +39,20 @@ class PantallaInicio:
         self.fuente_link = cargar_fuente(13, bold=True)
         self.fuente_mini = cargar_fuente(10, bold=True)
         self.fuente_footer = cargar_fuente(11)
+
+        #barra de navegacion
+        self.sidebar = BarraLateral(ancho=240, incluir_informacion=False)  # o True en información
+        self.sidebar_w = self.sidebar.ancho
+
+        # boton informacion_
+        badge_cx = ANCHO - 165
+        btn_info_w = 195
+        btn_info_h = 36
+        btn_info_x = badge_cx - 45 - btn_info_w
+        btn_info_y = 26
+
+        self.rect_btn_info = pygame.Rect(btn_info_x, btn_info_y, btn_info_w, btn_info_h)
+        self.hover_btn_info = False
 
         self.sidebar_w = 240
         self.items_nav = [
@@ -97,6 +113,11 @@ class PantallaInicio:
     
     
     def manejar_evento(self, evento):
+
+        destino_nav = self.sidebar.manejar_evento(evento)
+        if destino_nav:
+            return destino_nav
+        
         if self.btn_nueva_sim.manejar_evento(evento):
             return "configuracion"
 
@@ -104,56 +125,24 @@ class PantallaInicio:
             destino = tarjeta.manejar_evento(evento)
             if destino:
                 return destino
+        
+        if evento.type == pygame.MOUSEMOTION:
+            self.hover_btn_info = self.rect_btn_info.collidepoint(evento.pos)
 
         if evento.type == pygame.MOUSEBUTTONDOWN and evento.button == 1:
             for rect, _, clave, _ in self.rects_nav:
                 if rect.collidepoint(evento.pos):
                     return clave
+
+            if self.rect_btn_info.collidepoint(evento.pos):
+                return "informacion"
+        
         return None
 
     def actualizar(self, dt):
         pass
 
-    def _dibujar_icono_nav(self, superficie, tipo, cx, cy, color):
-        if tipo == "home":
-            pts = [(cx, cy - 6), (cx - 7, cy), (cx - 5, cy), (cx - 5, cy + 6), (cx + 5, cy + 6), (cx + 5, cy), (cx + 7, cy)]
-            pygame.draw.polygon(superficie, color, pts, width=2)
-        elif tipo == "gear":
-            pygame.draw.circle(superficie, color, (cx, cy), 5, width=2)
-        elif tipo == "play":
-            pygame.draw.polygon(superficie, color, [(cx - 4, cy - 6), (cx - 4, cy + 6), (cx + 6, cy)])
-        elif tipo == "list":
-            for dy in (-4, 0, 4):
-                pygame.draw.line(superficie, color, (cx - 6, cy + dy), (cx + 6, cy + dy), 2)
-        elif tipo == "compare":
-            pygame.draw.line(superficie, color, (cx - 6, cy - 3), (cx + 6, cy - 3), 2)
-            pygame.draw.line(superficie, color, (cx - 6, cy + 3), (cx + 6, cy + 3), 2)
-
-    def _dibujar_sidebar(self, superficie):
-        pygame.draw.rect(superficie, AZUL_SIDEBAR, (0, 0, self.sidebar_w, ALTO))
-
-        # Logo E + EVACSIM
-        pygame.draw.rect(superficie, AZUL_BOTON, (24, 28, 42, 42), border_radius=10)
-        e_txt = self.fuente_brand.render("E", True, BLANCO)
-        superficie.blit(e_txt, e_txt.get_rect(center=(45, 49)))
-
-        superficie.blit(self.fuente_brand.render("EVACSIM", True, BLANCO), (76, 26))
-        superficie.blit(self.fuente_brand_sub.render("SIMULADOR DE EVACUACIÓN", True, (148, 163, 184)), (76, 50))
-
-        # Menú de navegación
-        for rect, label, clave, icono in self.rects_nav:
-            activo = clave == "inicio"
-            if activo:
-                pygame.draw.rect(superficie, AZUL_ITEM_ACTIVO, rect, border_radius=8)
-            color_txt = BLANCO if activo else (186, 200, 220)
-            self._dibujar_icono_nav(superficie, icono, rect.x + 20, rect.centery, color_txt)
-            superficie.blit(self.fuente_nav.render(label, True, color_txt), (rect.x + 40, rect.y + 11))
-
-        # Pie lateral
-        pygame.draw.line(superficie, (30, 58, 95), (24, ALTO - 85), (self.sidebar_w - 24, ALTO - 85), 1)
-        superficie.blit(self.fuente_footer.render("Proyecto académico · UNAH", True, (148, 163, 184)), (24, ALTO - 68))
-        superficie.blit(self.fuente_footer.render("Versión de diseño 1.0", True, (100, 116, 139)), (24, ALTO - 48))
-
+    
     def _dibujar_plano_ilustrativo(self, superficie, box_rect):
         pygame.draw.rect(superficie, BLANCO, box_rect, border_radius=14)
 
@@ -181,17 +170,33 @@ class PantallaInicio:
 
     def dibujar(self, superficie):
         superficie.fill(FONDO_APP)
-        self._dibujar_sidebar(superficie)
+        self.sidebar.dibujar(superficie, pantalla_activa="inicio")  # cambia según la pantalla
 
         x_main = self.sidebar_w + 40
         w_main = ANCHO - x_main - 40
 
+        # informacion
+        fondo_info = BANNER_AZUL if self.hover_btn_info else BLANCO
+        pygame.draw.rect(superficie, fondo_info, self.rect_btn_info, border_radius=8)
+        pygame.draw.rect(superficie, BORDE_SUAVE, self.rect_btn_info, width=1, border_radius=8)
+
+        # Pequeño ícono circular "i" a la izquierda del texto
+        ic_x = self.rect_btn_info.x + 20
+        ic_y = self.rect_btn_info.centery
+        pygame.draw.circle(superficie, CIRCULO_SUAVE, (ic_x, ic_y), 9)
+        pygame.draw.circle(superficie, AZUL_TEXTO, (ic_x, ic_y - 3), 1)
+        pygame.draw.line(superficie, AZUL_TEXTO, (ic_x, ic_y - 1), (ic_x, ic_y + 4), 2)
+
+        txt_info = self.fuente_card_d.render("Información del modelo", True, TEXTO_OSCURO)
+        superficie.blit(txt_info, (self.rect_btn_info.x + 36, self.rect_btn_info.centery - txt_info.get_height() // 2))
+        
         # Header superior
         superficie.blit(self.fuente_h1.render("Bienvenido a EVACSIM", True, TEXTO_OSCURO), (x_main, 26))
         superficie.blit(
             self.fuente_sub.render("Analiza cómo se comporta una evacuación bajo diferentes condiciones.", True, TEXTO_MUTED),
             (x_main, 62),
         )
+        
 
         # Badge usuario derecha
         badge_cx = ANCHO - 165
