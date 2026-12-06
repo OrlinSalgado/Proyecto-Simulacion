@@ -109,8 +109,8 @@ class PantallaConfiguracion:
             rect=(col1_x, self.card_izq.bottom - 72, 240, 44),
             texto="Abrir editor de escenario",
             fuente=self.fuente_btn,
-            color=BANNER_AZUL,
-            color_hover=CIRCULO_SUAVE,
+            color=AZUL_BOTON,
+            color_hover=AZUL_BOTON_HOVER,
         )
 
         # Plano de vista previa en columna derecha
@@ -127,24 +127,43 @@ class PantallaConfiguracion:
             color_hover=AZUL_BOTON_HOVER,
         )
 
-    # Dentro de PantallaConfiguracion en screens/configuracion.py
+    
+    # puntos obstaculos
 
     def _punto_en_obstaculo(self, px, py, margen=0.012):
-        for ox, oy, ow, oh in self.estado.obstaculos:
+        for obs in self.estado.obstaculos:
+            ox, oy, ow, oh = obs["x"], obs["y"], obs["w"], obs["h"]
             if (ox - margen) <= px <= (ox + ow + margen) and (oy - margen) <= py <= (oy + oh + margen):
                 return True
         return False
+    #VALIDAR LOS PUNTOS
+    def _punto_en_zona_valida(self, px, py, margen=0.015):
+        for z in self.estado.salas_pasillos:
+            zx, zy, zw, zh = z["x"], z["y"], z["w"], z["h"]
+            if (zx + margen) <= px <= (zx + zw - margen) and (zy + margen) <= py <= (zy + zh - margen):
+                return True
+        return False
 
-    #generar los puntos segun distribucion elegida
+    def _filtrar_puntos_validos(self, puntos):
+        return [
+            (px, py)
+            for px, py in puntos
+            if self._punto_en_zona_valida(px, py) and not self._punto_en_obstaculo(px, py)
+        ]
+
+    
+    # generar los puntos segun distribucion elegida
     def _regenerar_puntos_preview(self):
         rng = random.Random(self._semilla_preview)
         puntos = []
-        zonas = self.estado.zonas_transitables
+        elementos = self.estado.salas_pasillos
         n_dibujar = min(self.estado.cantidad_personas, 140)
 
-        if not zonas or n_dibujar <= 0:
+        if not elementos or n_dibujar <= 0:
             self._puntos_preview = []
             return
+
+        zonas = [(z["x"], z["y"], z["w"], z["h"]) for z in elementos]
 
         if self.estado.distribucion_inicial == "Uniforme en planta":
             areas = [max(1e-6, zw * zh) for _, _, zw, zh in zonas]
@@ -173,17 +192,23 @@ class PantallaConfiguracion:
 
                         px = zx + fx * zw
                         py = zy + fy * zh
-                        if not self._punto_en_obstaculo(px, py):
+                        if self._punto_en_zona_valida(px, py) and not self._punto_en_obstaculo(px, py):
                             puntos.append((px, py))
                         colocados += 1
 
-            self._puntos_preview = puntos[:n_dibujar]
+            self._puntos_preview = self._filtrar_puntos_validos(puntos)[:n_dibujar]
             return
 
         if self.estado.distribucion_inicial == "Concentrada en salas":
-            zonas_candidatas = [z for idx, z in enumerate(zonas) if idx != 2] or zonas
+            salas = [
+                (z["x"], z["y"], z["w"], z["h"])
+                for z in elementos
+                if z.get("tipo") == "sala"
+            ]
+            zonas_candidatas = salas or zonas
         else:
             zonas_candidatas = zonas
+
         # Si no encontró hueco tras varios intentos, se omite
         max_intentos_por_punto = 30
         for _ in range(n_dibujar):
@@ -191,11 +216,16 @@ class PantallaConfiguracion:
                 zx, zy, zw, zh = rng.choice(zonas_candidatas)
                 px = zx + rng.uniform(0.03, 0.97) * zw
                 py = zy + rng.uniform(0.08, 0.92) * zh
-                if not self._punto_en_obstaculo(px, py):
+                if self._punto_en_zona_valida(px, py) and not self._punto_en_obstaculo(px, py):
                     puntos.append((px, py))
                     break
 
-        self._puntos_preview = puntos
+        self._puntos_preview = self._filtrar_puntos_validos(puntos)[:n_dibujar]
+
+    def refrescar_desde_estado(self):
+        if getattr(self.estado, "es_editado", False):
+            self._semilla_preview += 1
+        self._regenerar_puntos_preview()
 
     def _actualizar_variacion_desde_x(self, mouse_x):
         rel = (mouse_x - self.slider_track.x) / max(1, self.slider_track.width)
@@ -223,10 +253,10 @@ class PantallaConfiguracion:
 
             # Cantidad de personas (+/-)
             if self.btn_personas_menos.collidepoint(evento.pos):
-                self.estado.cantidad_personas = max(5, self.estado.cantidad_personas - 5)
+                self.estado.cantidad_personas = max(5, self.estado.cantidad_personas - 1)
                 self._regenerar_puntos_preview()
             elif self.btn_personas_mas.collidepoint(evento.pos):
-                self.estado.cantidad_personas = min(300, self.estado.cantidad_personas + 5)
+                self.estado.cantidad_personas = min(300, self.estado.cantidad_personas + 1)
                 self._regenerar_puntos_preview()
 
             # Velocidad base (+/-)
@@ -295,38 +325,57 @@ class PantallaConfiguracion:
         pygame.draw.rect(superficie, BORDE_SUAVE, self.plano_rect, width=1, border_radius=12)
 
         px, py, pw, ph = self.plano_rect
-        # Zonas transitables / muros esquemáticos
-        for zx, zy, zw, zh in self.estado.zonas_transitables:
+        
+        # Salas y pasillos / muros esquemáticos
+        for zona in self.estado.salas_pasillos:
+            zx, zy, zw, zh = zona["x"], zona["y"], zona["w"], zona["h"]
             r_zona = pygame.Rect(
                 int(px + zx * pw),
                 int(py + zy * ph),
                 int(zw * pw),
                 int(zh * ph),
             )
-            pygame.draw.rect(superficie, BLANCO, r_zona, border_radius=4)
+            relleno = (241, 245, 249) if zona.get("tipo") == "pasillo" else BLANCO
+            pygame.draw.rect(superficie, relleno, r_zona, border_radius=4)
             pygame.draw.rect(superficie, BORDE_PLANO, r_zona, width=2, border_radius=4)
 
         # Obstáculos 
-        for ox, oy, ow, oh in self.estado.obstaculos:
+        for obs in self.estado.obstaculos:
             r_obs = pygame.Rect(
-                int(px + ox * pw),
-                int(py + oy * ph),
-                int(ow * pw),
-                int(oh * ph),
+                int(px + obs["x"] * pw),
+                int(py + obs["y"] * ph),
+                max(6, int(obs["w"] * pw)),
+                max(6, int(obs["h"] * ph)),
             )
             pygame.draw.rect(superficie, (254, 202, 202), r_obs, border_radius=3)
             pygame.draw.rect(superficie, ROJO_OBSTACULO, r_obs, width=1, border_radius=3)
 
         # Puertas interiores esquemáticas
-        for dcx, dcy in [(0.34, 0.20), (0.24, 0.42), (0.64, 0.42), (0.24, 0.62), (0.64, 0.62)]:
-            arc_rect = pygame.Rect(int(px + dcx * pw), int(py + dcy * ph), 18, 18)
-            pygame.draw.arc(superficie, NARANJA_PUERTA, arc_rect, 0, 1.57, 2)
+        COLOR_PUERTA_RELLENO = (253, 230, 138)  # Ámbar claro (visible sobre muro y fondo)
+        COLOR_PUERTA_BORDE = (217, 119, 6)      # Ámbar oscuro para buen contraste
+
+        for puerta in self.estado.puertas:
+            r_puerta = pygame.Rect(
+                int(px + puerta["x"] * pw),
+                int(py + puerta["y"] * ph),
+                max(8, int(puerta["w"] * pw)),
+                max(6, int(puerta["h"] * ph)),
+            )
+            abierta = puerta.get("abierta", True)
+            relleno = (253, 230, 138) if abierta else (254, 215, 170)
+            borde = (217, 119, 6)
+            pygame.draw.rect(superficie, relleno, r_puerta, border_radius=2)
+            pygame.draw.rect(superficie, borde, r_puerta, width=2, border_radius=2)
 
         # Salidas de emergencia verdes
-        salida_der = pygame.Rect(int(px + 0.86 * pw) - 2, int(py + 0.24 * ph), 7, int(0.12 * ph))
-        salida_inf = pygame.Rect(int(px + 0.22 * pw), int(py + 0.88 * ph) - 2, int(0.09 * pw), 7)
-        pygame.draw.rect(superficie, VERDE_SALIDA, salida_der, border_radius=2)
-        pygame.draw.rect(superficie, VERDE_SALIDA, salida_inf, border_radius=2)
+        for salida in self.estado.salidas:
+            r_salida = pygame.Rect(
+                int(px + salida["x"] * pw),
+                int(py + salida["y"] * ph),
+                max(6, int(salida["w"] * pw)),
+                max(6, int(salida["h"] * ph)),
+            )
+            pygame.draw.rect(superficie, VERDE_SALIDA, r_salida, border_radius=2)
 
         # Ocupantes (puntos azules)
         for ox, oy in self._puntos_preview:
@@ -339,12 +388,19 @@ class PantallaConfiguracion:
 
         # Leyenda inferior del plano
         ley_y = self.plano_rect.bottom + 14
-        cx_ley = self.card_der.centerx - 48
+        cx_ley = self.card_der.centerx - 82
+
         pygame.draw.circle(superficie, AZUL_BOTON, (cx_ley, ley_y + 6), 4)
         superficie.blit(self.fuente_mini.render("Ocupante", True, TEXTO_MUTED), (cx_ley + 10, ley_y))
-        pygame.draw.rect(superficie, VERDE_SALIDA, (cx_ley + 70, ley_y + 2, 8, 8), border_radius=2)
-        superficie.blit(self.fuente_mini.render("Salida", True, TEXTO_MUTED), (cx_ley + 84, ley_y))
 
+        pygame.draw.rect(superficie, VERDE_SALIDA, (cx_ley + 72, ley_y + 2, 8, 8), border_radius=2)
+        superficie.blit(self.fuente_mini.render("Salida", True, TEXTO_MUTED), (cx_ley + 86, ley_y))
+
+        rect_ley_puerta = pygame.Rect(cx_ley + 128, ley_y + 2, 10, 8)
+        pygame.draw.rect(superficie, (253, 230, 138), rect_ley_puerta, border_radius=2)
+        pygame.draw.rect(superficie, (217, 119, 6), rect_ley_puerta, width=1, border_radius=2)
+        superficie.blit(self.fuente_mini.render("Puerta", True, TEXTO_MUTED), (cx_ley + 144, ley_y))
+        
         self.btn_iniciar.dibujar(superficie)
         nota = self.fuente_mini.render(
             "Los parámetros se aplican al iniciar la simulación o editar el plano.",

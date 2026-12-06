@@ -1,6 +1,7 @@
 # config.py
-ANCHO = 1440
-ALTO = 800
+ANCHO = 1840 #1440
+ALTO = 900 #800
+
 FPS = 60
 TITULO = "EVACSIM — Simulador de Evacuación"
 
@@ -8,6 +9,7 @@ TITULO = "EVACSIM — Simulador de Evacuación"
 AZUL_SIDEBAR = (16, 40, 74)
 AZUL_ITEM_ACTIVO = (36, 65, 106)
 AZUL_BOTON = (37, 99, 235)
+AZUL_OSCURO_BT = (39, 62, 97)
 AZUL_BOTON_HOVER = (29, 78, 216)
 AZUL_TEXTO = (37, 99, 235)
 
