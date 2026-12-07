@@ -61,6 +61,10 @@ class PantallaSimulacion:
 
         self.sidebar = BarraLateral(ancho=240, incluir_informacion=False)
         self.sidebar_w = self.sidebar.ancho
+        
+        self.evacuaciones_por_salida = {}
+        self.congestion_max_nivel = 0  # 0: Baja, 1: Moderada, 2: Alta
+        self.congestion_max_lbl = "Baja"
 
         x_inicio = self.sidebar_w + 28
         ancho_util = ANCHO - x_inicio - 24
@@ -95,7 +99,7 @@ class PantallaSimulacion:
             rect=(bx, by_base + 48, bw, 40),
             texto="↻  Reiniciar",
             fuente=self.fuente_btn,
-            color=(254, 242, 242),
+            color=ROJO_OBSTACULO,
             color_hover=(254, 226, 226),
         )
         self.btn_resultados = Boton(
@@ -115,6 +119,7 @@ class PantallaSimulacion:
         self.reiniciar_simulacion()
 
     def reiniciar_simulacion(self):
+        self.evacuaciones_por_salida = {}
         self.tiempo_transcurrido = 0.0
         self.tiempos_evacuacion = []
         self.pausada = False
@@ -667,11 +672,11 @@ class PantallaSimulacion:
 
         dt_seg = min(dt, 0.05)
         self.tiempo_transcurrido += dt_seg
-
+        self._actualizar_congestion_maxima(len(pendientes))
+        
         for ag in pendientes:
             if self._agente_llego_a_salida(ag):
-                ag["evacuado"] = True
-                self.tiempos_evacuacion.append(self.tiempo_transcurrido)
+                self._registrar_evacuacion(ag)
                 continue
 
             if not ag.get("ruta"):
@@ -709,11 +714,7 @@ class PantallaSimulacion:
             if not ag["ruta"]:
 
                 if self._agente_llego_a_salida(ag):
-                    ag["evacuado"] = True
-
-                    self.tiempos_evacuacion.append(
-                        self.tiempo_transcurrido
-                    )
+                    self._registrar_evacuacion(ag)
 
                 else:
                     ag["ruta"] = self._ruta_a_estrella(
@@ -774,8 +775,7 @@ class PantallaSimulacion:
                         ag["reintento_ruta"] = 0.5
 
             if self._agente_llego_a_salida(ag):
-                ag["evacuado"] = True
-                self.tiempos_evacuacion.append(self.tiempo_transcurrido)
+                self._registrar_evacuacion(ag)
 
     def _formatear_tiempo(self, segundos):
         total_seg = max(0, int(segundos))
@@ -956,4 +956,34 @@ class PantallaSimulacion:
         self._dibujar_encabezado(superficie)
         self._dibujar_plano(superficie)
         self._dibujar_panel_estado(superficie)
-    
+
+
+    def _registrar_evacuacion(self, ag):
+        if ag.get("evacuado"):
+            return
+        ag["evacuado"] = True
+        self.tiempos_evacuacion.append(self.tiempo_transcurrido)
+
+        salida_lbl = "Salida"
+        for idx, s in enumerate(self.estado.salidas):
+            sx, sy, sw, sh = s["x"], s["y"], s["w"], s["h"]
+            if (sx - 0.02) <= ag["x"] <= (sx + sw + 0.02) and (sy - 0.02) <= ag["y"] <= (sy + sh + 0.02):
+                salida_lbl = s.get("label", f"Salida {idx + 1}").title()
+                break
+        self.evacuaciones_por_salida[salida_lbl] = self.evacuaciones_por_salida.get(salida_lbl, 0) + 1
+
+    def _actualizar_congestion_maxima(self, pendientes):
+        total = len(self.agentes)
+        if total <= 0:
+            return
+        ratio_pend = pendientes / total
+        if ratio_pend > 0.65:
+            nivel, lbl = 2, "Alta"
+        elif ratio_pend > 0.25:
+            nivel, lbl = 1, "Moderada"
+        else:
+            nivel, lbl = 0, "Baja"
+
+        if nivel > self.congestion_max_nivel:
+            self.congestion_max_nivel = nivel
+            self.congestion_max_lbl = lbl

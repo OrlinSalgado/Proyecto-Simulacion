@@ -9,6 +9,7 @@ from screens.informacion import PantallaInformacion
 from screens.inicio import PantallaInicio
 from screens.escenario import PantallaEscenario
 from screens.simulacion import PantallaSimulacion
+from screens.resultados import PantallaResultados
 
 
 def main():
@@ -32,11 +33,14 @@ def main():
         "informacion": PantallaInformacion(),
         "escenario": PantallaEscenario(estado_escenario),
         "simulacion": PantallaSimulacion(estado_escenario),
+        "resultados": PantallaResultados(estado_escenario),
+
         # Aquí se irá agregando: "configuracion", "escenario", "simulacion", "resultados", "comparacion"
     }
     pantalla_actual = "inicio"
     siguiente = None
-    
+    pantallas["resultados"].sim = pantallas["simulacion"]
+    pantallas["resultados"].refrescar_desde_estado()
 
     while True:
         # dt en segundos (útil para física/movimiento independiente del FPS)
@@ -58,13 +62,16 @@ def main():
                     pantallas["simulacion"], "refrescar_desde_estado"
                 ):
                     pantallas["simulacion"].refrescar_desde_estado()
+                elif pantalla_actual == "resultados" and hasattr(
+                    pantallas["resultados"], "refrescar_desde_estado"
+                ):
+                    pantallas["resultados"].refrescar_desde_estado()
             elif siguiente is not None:
                 print(f"[DEBUG] Navegación solicitada hacia: '{siguiente}' (aún no implementada)")
 
         pantallas[pantalla_actual].actualizar(dt)
         pantallas[pantalla_actual].dibujar(pantalla)
         pygame.display.flip()
-
 
 if __name__ == "__main__":
     main()

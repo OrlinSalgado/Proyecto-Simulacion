@@ -54,6 +54,9 @@ class PantallaConfiguracion:
         self.fuente_mini = cargar_fuente(11)
         self.fuente_footer = cargar_fuente(11)
 
+        self.campo_activo = None  # None | "personas" | "velocidad"
+        self.texto_edicion = ""
+
         self.sidebar = BarraLateral(ancho=240, incluir_informacion=False)  
         self.sidebar_w = self.sidebar.ancho
 
@@ -234,39 +237,84 @@ class PantallaConfiguracion:
         self.estado.variacion_velocidad = round(rel * 1.0, 1)
 
     def manejar_evento(self, evento):
-
         destino_nav = self.sidebar.manejar_evento(evento)
         if destino_nav:
+            self._confirmar_edicion_activa()
             return destino_nav
 
         if self.btn_editor.manejar_evento(evento):
+            self._confirmar_edicion_activa()
             return "escenario"
 
         if self.btn_iniciar.manejar_evento(evento):
+            self._confirmar_edicion_activa()
             return "simulacion"
 
+        if evento.type == pygame.KEYDOWN and self.campo_activo is not None:
+            if evento.key in (pygame.K_RETURN, pygame.K_KP_ENTER):
+                self._confirmar_edicion_activa()
+                return None
+            if evento.key == pygame.K_ESCAPE:
+                self._cancelar_edicion_activa()
+                return None
+            if evento.key == pygame.K_BACKSPACE:
+                self.texto_edicion = self.texto_edicion[:-1]
+                return None
+
+            ch = evento.unicode
+            if self.campo_activo == "personas":
+                if ch.isdigit() and len(self.texto_edicion) < 3:
+                    self.texto_edicion += ch
+            elif self.campo_activo == "velocidad":
+                if ch.isdigit() and len(self.texto_edicion) < 4:
+                    self.texto_edicion += ch
+                elif ch in (".", ",") and "." not in self.texto_edicion and "," not in self.texto_edicion:
+                    if not self.texto_edicion:
+                        self.texto_edicion = "0."
+                    elif len(self.texto_edicion) < 4:
+                        self.texto_edicion += "."
+            return None
+
         if evento.type == pygame.MOUSEBUTTONDOWN and evento.button == 1:
+            clic_en_campo_editable = False
+
             # Navegación lateral
             for rect, _, clave, _ in self.rects_nav:
                 if rect.collidepoint(evento.pos):
+                    self._confirmar_edicion_activa()
                     return clave
 
-            # Cantidad de personas (+/-)
+            # Cantidad de personas (+/- o clic en campo para escribir)
             if self.btn_personas_menos.collidepoint(evento.pos):
+                self._cancelar_edicion_activa()
                 self.estado.cantidad_personas = max(5, self.estado.cantidad_personas - 1)
                 self._regenerar_puntos_preview()
             elif self.btn_personas_mas.collidepoint(evento.pos):
+                self._cancelar_edicion_activa()
                 self.estado.cantidad_personas = min(300, self.estado.cantidad_personas + 1)
                 self._regenerar_puntos_preview()
+            elif self.rect_personas.collidepoint(evento.pos):
+                self._confirmar_edicion_activa()
+                self.campo_activo = "personas"
+                self.texto_edicion = str(self.estado.cantidad_personas)
+                clic_en_campo_editable = True
 
-            # Velocidad base (+/-)
+            # Velocidad base (+/- o clic en campo para escribir)
             elif self.btn_vel_menos.collidepoint(evento.pos):
+                self._cancelar_edicion_activa()
                 self.estado.velocidad_base = max(0.4, round(self.estado.velocidad_base - 0.1, 1))
             elif self.btn_vel_mas.collidepoint(evento.pos):
+                self._cancelar_edicion_activa()
                 self.estado.velocidad_base = min(3.0, round(self.estado.velocidad_base + 0.1, 1))
+            elif self.rect_velocidad.collidepoint(evento.pos):
+                self._confirmar_edicion_activa()
+                self.campo_activo = "velocidad"
+                self.texto_edicion = f"{self.estado.velocidad_base:.1f}"
+                clic_en_campo_editable = True
 
             # Distribución inicial (cicla opciones al hacer clic)
             elif self.rect_distribucion.collidepoint(evento.pos):
+                self._confirmar_edicion_activa()
                 idx = self.DISTRIBUCIONES.index(self.estado.distribucion_inicial)
                 self.estado.distribucion_inicial = self.DISTRIBUCIONES[
                     (idx + 1) % len(self.DISTRIBUCIONES)
@@ -275,8 +323,12 @@ class PantallaConfiguracion:
 
             # Slider de variación
             elif self.slider_track.inflate(0, 18).collidepoint(evento.pos):
+                self._confirmar_edicion_activa()
                 self.arrastrando_slider = True
                 self._actualizar_variacion_desde_x(evento.pos[0])
+
+            if not clic_en_campo_editable and self.campo_activo is not None:
+                self._confirmar_edicion_activa()
 
         elif evento.type == pygame.MOUSEMOTION and self.arrastrando_slider:
             self._actualizar_variacion_desde_x(evento.pos[0])
@@ -291,9 +343,12 @@ class PantallaConfiguracion:
 
     
 
-    def _dibujar_campo_valor(self, superficie, rect, texto_valor, botones_pm=False):
-        pygame.draw.rect(superficie, FONDO_APP, rect, border_radius=8)
-        pygame.draw.rect(superficie, BORDE_SUAVE, rect, width=1, border_radius=8)
+    def _dibujar_campo_valor(self, superficie, rect, texto_valor, botones_pm=False, activo=False):
+        pygame.draw.rect(superficie, BLANCO if activo else FONDO_APP, rect, border_radius=8)
+        color_borde = AZUL_BOTON if activo else BORDE_SUAVE
+        grosor_borde = 2 if activo else 1
+        pygame.draw.rect(superficie, color_borde, rect, width=grosor_borde, border_radius=8)
+
         txt = self.fuente_valor.render(texto_valor, True, TEXTO_OSCURO)
         superficie.blit(txt, (rect.x + 14, rect.centery - txt.get_height() // 2))
 
@@ -301,7 +356,7 @@ class PantallaConfiguracion:
             btn_menos = pygame.Rect(rect.right - 64, rect.y + 8, 28, 28)
             btn_mas = pygame.Rect(rect.right - 34, rect.y + 8, 28, 28)
             for b, signo in ((btn_menos, "-"), (btn_mas, "+")):
-                pygame.draw.rect(superficie, BLANCO, b, border_radius=6)
+                pygame.draw.rect(superficie, FONDO_APP if activo else BLANCO, b, border_radius=6)
                 pygame.draw.rect(superficie, BORDE_SUAVE, b, width=1, border_radius=6)
                 s_txt = self.fuente_btn.render(signo, True, TEXTO_OSCURO)
                 superficie.blit(s_txt, s_txt.get_rect(center=b.center))
@@ -465,11 +520,14 @@ class PantallaConfiguracion:
 
         # Fila 1: Cantidad de personas | Salidas de emergencia
         superficie.blit(self.fuente_label.render("Cantidad de personas", True, TEXTO_OSCURO), (col1_x, 200))
+        activo_personas = self.campo_activo == "personas"
+        txt_personas = f"{self.texto_edicion}_" if activo_personas else f"{self.estado.cantidad_personas} personas"
         self._dibujar_campo_valor(
             superficie,
             self.rect_personas,
-            f"{self.estado.cantidad_personas} personas",
+            txt_personas,
             botones_pm=True,
+            activo=activo_personas,
         )
         superficie.blit(
             self.fuente_ayuda.render("Número de ocupantes que estarán dentro del edificio.", True, TEXTO_MUTED),
@@ -489,11 +547,15 @@ class PantallaConfiguracion:
 
         # Fila 2: Velocidad de desplazamiento | Variación aleatoria de velocidad
         superficie.blit(self.fuente_label.render("Velocidad de desplazamiento", True, TEXTO_OSCURO), (col1_x, 316))
+        # Velocidad de desplazamiento
+        activo_vel = self.campo_activo == "velocidad"
+        txt_vel = f"{self.texto_edicion}_" if activo_vel else f"{self.estado.velocidad_base:.1f} m/s"
         self._dibujar_campo_valor(
             superficie,
             self.rect_velocidad,
-            f"{self.estado.velocidad_base:.1f} m/s",
+            txt_vel,
             botones_pm=True,
+            activo=activo_vel,
         )
         superficie.blit(
             self.fuente_ayuda.render("Velocidad base para el movimiento de los ocupantes.", True, TEXTO_MUTED),
@@ -575,3 +637,29 @@ class PantallaConfiguracion:
 
         # Tarjeta derecha: Vista previa del plano
         self._dibujar_vista_previa(superficie)
+
+    #para ingresar un numero directo en el imput de personas y velocidad
+    def _confirmar_edicion_activa(self):
+        if self.campo_activo == "personas":
+            limpio = "".join(ch for ch in self.texto_edicion if ch.isdigit())
+            if limpio:
+                val = max(5, min(300, int(limpio)))
+                if val != self.estado.cantidad_personas:
+                    self.estado.cantidad_personas = val
+                    self._regenerar_puntos_preview()
+        elif self.campo_activo == "velocidad":
+            limpio = self.texto_edicion.replace(",", ".")
+            limpio = "".join(ch for ch in limpio if ch.isdigit() or ch == ".")
+            if limpio and limpio != ".":
+                try:
+                    val = round(max(0.4, min(3.0, float(limpio))), 1)
+                    self.estado.velocidad_base = val
+                except ValueError:
+                    pass
+
+        self.campo_activo = None
+        self.texto_edicion = ""
+
+    def _cancelar_edicion_activa(self):
+        self.campo_activo = None
+        self.texto_edicion = ""
