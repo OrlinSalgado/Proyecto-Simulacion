@@ -66,7 +66,7 @@ class PantallaInformacion:
                 "resumen": (
                     "EVACSIM tiene un enfoque microscópico basado en agentes (ABM), orientado al movimiento "
                     "individual de los ocupantes mediante A* y características individuales como velocidad y "
-                    "tiempo de reacción (cuando está implementado)."
+                    "tiempo de reacción."
                 ),
                 "puntos": [
                     "Se apoya en la clasificación de modelos computacionales de evacuación de Kuligowski, Peacock y Hoskins (2010), publicada por el NIST.",

@@ -638,12 +638,14 @@ class PantallaSimulacion:
                             self.estado.velocidad_base
                             + rng.uniform(-self.estado.variacion_velocidad, self.estado.variacion_velocidad),
                         )
+                        tiempo_reaccion = round(rng.uniform(0.5, 3.0), 2)
                         self.agentes.append(
                             {
-                                "id": idx_agente + 1,
+                                "id": i + 1,
                                 "x": px,
                                 "y": py,
                                 "vel": vel_m_s / 20.0,
+                                "tiempo_reaccion": tiempo_reaccion,
                                 "evacuado": False,
                                 "sesgo": rng.choice([-1.0, 1.0]) * rng.uniform(0.01, 0.03),
                                 "ruta": [],
@@ -675,18 +677,20 @@ class PantallaSimulacion:
                 self.estado.velocidad_base
                 + rng.uniform(-self.estado.variacion_velocidad, self.estado.variacion_velocidad),
             )
+            tiempo_reaccion = round(rng.uniform(0.5, 3.0), 2)
             self.agentes.append(
-                {
-                    "id": i + 1,
-                    "x": px,
-                    "y": py,
-                    "vel": vel_m_s / 20.0,
-                    "evacuado": False,
-                    "sesgo": rng.choice([-1.0, 1.0]) * rng.uniform(0.01, 0.03),
-                    "ruta": [],
-                    "recalculos": 0,
-                    "atascado_ticks": 0,
-                }
+                            {
+                                "id": i + 1,
+                                "x": px,
+                                "y": py,
+                                "vel": vel_m_s / 20.0,
+                                "tiempo_reaccion": tiempo_reaccion,
+                                "evacuado": False,
+                                "sesgo": rng.choice([-1.0, 1.0]) * rng.uniform(0.01, 0.03),
+                                "ruta": [],
+                                "recalculos": 0,
+                                "atascado_ticks": 0,
+                            }
             )
 
 
@@ -763,6 +767,9 @@ class PantallaSimulacion:
         for ag in pendientes:
             if self._agente_llego_a_salida(ag):
                 self._registrar_evacuacion(ag)
+                continue
+
+            if self.tiempo_transcurrido < ag.get("tiempo_reaccion", 0.0):
                 continue
 
             if not ag.get("ruta"):
