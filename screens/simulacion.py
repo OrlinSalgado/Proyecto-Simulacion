@@ -63,8 +63,11 @@ class PantallaSimulacion:
         self.sidebar_w = self.sidebar.ancho
         
         self.evacuaciones_por_salida = {}
-        self.congestion_max_nivel = 0  # 0: Baja, 1: Moderada, 2: Alta
+        self.congestion_actual_nivel = 0
+        self.congestion_actual_lbl = "Baja"
+        self.congestion_max_nivel = 0
         self.congestion_max_lbl = "Baja"
+        self._acum_congestion = 0.0
         self.historial_corridas = []
 
         x_inicio = self.sidebar_w + 28
@@ -122,6 +125,11 @@ class PantallaSimulacion:
     def reiniciar_simulacion(self):
         self.evacuaciones_por_salida = {}
         self.tiempo_transcurrido = 0.0
+        self.congestion_actual_nivel = 0
+        self.congestion_actual_lbl = "Baja"
+        self.congestion_max_nivel = 0
+        self.congestion_max_lbl = "Baja"
+        self._acum_congestion = 0.0
         self.tiempos_evacuacion = []
         self.pausada = False
         self.btn_pausar.texto = "||  Pausar"
@@ -762,8 +770,18 @@ class PantallaSimulacion:
 
         dt_seg = min(dt, 0.05)
         self.tiempo_transcurrido += dt_seg
-        self._actualizar_congestion_maxima(len(pendientes))
+
+        self._acum_congestion += dt_seg
         
+        if self._acum_congestion >= 0.15:
+            self._acum_congestion = 0.0
+            nivel_c, lbl_c = self._evaluar_congestion_vecindad(pendientes)
+            self.congestion_actual_nivel = nivel_c
+            self.congestion_actual_lbl = lbl_c
+            self._actualizar_congestion_maxima(nivel_c, lbl_c)
+       
+        rutas_calculadas_frame = 0
+        limite_rutas_frame = 8
         for ag in pendientes:
             if self._agente_llego_a_salida(ag):
                 self._registrar_evacuacion(ag)
@@ -782,12 +800,14 @@ class PantallaSimulacion:
                         0, espera - dt_seg
                     )
                     continue
-
+                
+                if rutas_calculadas_frame >= limite_rutas_frame:
+                    continue
                 # Buscar una ruta nueva con A*.
                 ag["ruta"] = self._ruta_a_estrella(
                     ag["x"], ag["y"]
                 )
-
+                rutas_calculadas_frame += 1
                 ag["recalculos"] = (
                     ag.get("recalculos", 0) + 1
                 )
@@ -1014,8 +1034,8 @@ class PantallaSimulacion:
         superficie.blit(tp_txt, (x + w - tp_txt.get_width(), y_tp))
 
         y_c = y_tp + 34
-        ratio_pend = (pendientes / total) if total > 0 else 0.0
-        cong_lbl = "Alta" if ratio_pend > 0.65 else ("Moderada" if ratio_pend > 0.25 else "Baja")
+        y_c = y_tp + 34
+        cong_lbl = self.congestion_actual_lbl
         cong_col = (
             ROJO_OBSTACULO
             if cong_lbl == "Alta"
@@ -1061,18 +1081,7 @@ class PantallaSimulacion:
                 break
         self.evacuaciones_por_salida[salida_lbl] = self.evacuaciones_por_salida.get(salida_lbl, 0) + 1
 
-    def _actualizar_congestion_maxima(self, pendientes):
-        total = len(self.agentes)
-        if total <= 0:
-            return
-        ratio_pend = pendientes / total
-        if ratio_pend > 0.65:
-            nivel, lbl = 2, "Alta"
-        elif ratio_pend > 0.25:
-            nivel, lbl = 1, "Moderada"
-        else:
-            nivel, lbl = 0, "Baja"
-
+    def _actualizar_congestion_maxima(self, nivel, lbl):
         if nivel > self.congestion_max_nivel:
             self.congestion_max_nivel = nivel
             self.congestion_max_lbl = lbl
@@ -1124,3 +1133,35 @@ class PantallaSimulacion:
             self.historial_corridas[-1] = snap
         else:
             self.historial_corridas.append(snap)
+
+    def _evaluar_congestion_vecindad(self, pendientes, radio=0.045):
+        n_activos = len(pendientes)
+        total_base = max(1, len(self.agentes))
+        if n_activos <= 1:
+            return 0, "Baja"
+
+        radio_sq = radio * radio
+        max_vecinos = 0
+
+        for i in range(n_activos):
+            ax, ay = pendientes[i]["x"], pendientes[i]["y"]
+            vecinos = 0
+            for j in range(n_activos):
+                if i == j:
+                    continue
+                dx = ax - pendientes[j]["x"]
+                dy = ay - pendientes[j]["y"]
+                if (dx * dx + dy * dy) <= radio_sq:
+                    vecinos += 1
+            if vecinos > max_vecinos:
+                max_vecinos = vecinos
+
+        # Escala suave para 20-50 personas y poblaciones mayores
+        umbral_mod = max(3, int(round(2.5 + total_base * 0.03)))
+        umbral_alta = max(umbral_mod + 3, int(round(5.0 + total_base * 0.06)))
+
+        if max_vecinos >= umbral_alta:
+            return 2, "Alta"
+        if max_vecinos >= umbral_mod:
+            return 1, "Moderada"
+        return 0, "Baja"
