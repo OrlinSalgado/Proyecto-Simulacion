@@ -16,7 +16,7 @@ from config import (
     VERDE_SALIDA,
 )
 from estado_simulacion import ConfiguracionEscenario
-from ui import BarraLateral, cargar_fuente
+from ui import BarraLateral, cargar_fuente, Boton
 
 
 class PantallaResultados:
@@ -58,6 +58,18 @@ class PantallaResultados:
 
         self.card_grafica = pygame.Rect(x_main, y_inf, w_graf, h_inf)
         self.card_resumen = pygame.Rect(x_main + w_graf + gap_inf, y_inf, w_res, h_inf)
+        
+        #boton comparar resultados
+        btn_x = self.card_resumen.x + 22
+        btn_w = self.card_resumen.width - 44
+        btn_y = self.card_resumen.bottom - 74
+        self.btn_comparar = Boton(
+            rect=(btn_x, btn_y, btn_w, 38),
+            texto="Comparar con resultados anteriores",
+            fuente=self.fuente_bold,
+            color=AZUL_BOTON,
+            color_hover=(29, 78, 216),
+        )
 
         self.resumen_datos = {}
         self.refrescar_desde_estado()
@@ -149,7 +161,16 @@ class PantallaResultados:
         }
 
     def manejar_evento(self, evento):
-        return self.sidebar.manejar_evento(evento)
+        destino = self.sidebar.manejar_evento(evento)
+        if destino:
+            return destino
+
+        if self.btn_comparar.manejar_evento(evento):
+            if self.sim is not None and hasattr(self.sim, "registrar_corrida_si_aplica"):
+                self.sim.registrar_corrida_si_aplica()
+            return "comparacion"
+
+        return None
 
     def actualizar(self, dt):
         pass
@@ -321,6 +342,9 @@ class PantallaResultados:
 
         superficie.blit(self.fuente_bold.render("Observación", True, TEXTO_OSCURO), (x, sep2_y + 14))
         superficie.blit(self.fuente_nota.render(d["observacion"], True, TEXTO_MUTED), (x, sep2_y + 38))
+
+        #boton
+        self.btn_comparar.dibujar(superficie)
 
     def dibujar(self, superficie):
         superficie.fill(FONDO_APP)

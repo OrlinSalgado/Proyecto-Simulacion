@@ -408,13 +408,14 @@ class PantallaConfiguracion:
         # Puertas interiores esquemáticas
         COLOR_PUERTA_RELLENO = (253, 230, 138)  # Ámbar claro (visible sobre muro y fondo)
         COLOR_PUERTA_BORDE = (217, 119, 6)      # Ámbar oscuro para buen contraste
-
+        pad=4
+        pad = 4
         for puerta in self.estado.puertas:
             r_puerta = pygame.Rect(
-                int(px + puerta["x"] * pw),
-                int(py + puerta["y"] * ph),
-                max(8, int(puerta["w"] * pw)),
-                max(6, int(puerta["h"] * ph)),
+                round(px + puerta["x"] * pw) - pad,
+                round(py + puerta["y"] * ph) - pad,
+                max(10, round(puerta["w"] * pw)) + pad * 2,
+                max(8, round(puerta["h"] * ph)) + pad * 2,
             )
             abierta = puerta.get("abierta", True)
             relleno = (253, 230, 138) if abierta else (254, 215, 170)

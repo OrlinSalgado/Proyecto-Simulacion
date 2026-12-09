@@ -244,20 +244,39 @@ class PantallaEscenario:
     def _rotar_seleccionado(self):
         if not self.seleccion:
             return
+
         tipo, _ = self.seleccion
+
         if tipo not in ("puerta", "obstaculo", "salida"):
             return
+
         item = self._obtener_item_seleccionado()
+
         if not item:
             return
+
         self._registrar_cambio()
-        cx = item["x"] + item["w"] / 2.0
-        cy = item["y"] + item["h"] / 2.0
-        nuevo_w, nuevo_h = item["h"], item["w"]
-        item["w"] = max(0.015, min(0.40, round(nuevo_w, 4)))
-        item["h"] = max(0.015, min(0.40, round(nuevo_h, 4)))
-        item["x"] = self._snap_val(max(0.02, min(0.98 - item["w"], cx - item["w"] / 2.0)))
-        item["y"] = self._snap_val(max(0.04, min(0.96 - item["h"], cy - item["h"] / 2.0)))
+
+        # Conservar el centro original del elemento.
+        cx = item["x"] + item["w"] / 2
+        cy = item["y"] + item["h"] / 2
+
+        # Intercambiar ancho y alto: rotación de 90 grados.
+        nuevo_w = item["h"]
+        nuevo_h = item["w"]
+
+        # Mantener las dimensiones resultantes.
+        item["w"] = round(nuevo_w, 4)
+        item["h"] = round(nuevo_h, 4)
+
+        # Recalcular la posición conservando el centro.
+        item["x"] = round(cx - nuevo_w / 2, 4)
+        item["y"] = round(cy - nuevo_h / 2, 4)
+
+        # Limitar la posición para mantener el elemento dentro del plano.
+        item["x"] = max(0.02, min(0.98 - item["w"], item["x"]))
+        item["y"] = max(0.04, min(0.96 - item["h"], item["y"]))
+        
 
     def _eliminar_seleccionado(self):
         item = self._obtener_item_seleccionado()
@@ -709,8 +728,16 @@ class PantallaEscenario:
                 pygame.draw.rect(superficie, COLOR_SELECCION, r_z.inflate(4, 4), width=2, border_radius=5)
 
         # Puertas internas
+        # Puertas internas
+        pad_p = 4
         for idx, p in enumerate(self.estado.puertas):
-            r_p = self._norm_a_rect(p)
+            base_p = self._norm_a_rect(p)
+            r_p = pygame.Rect(
+                base_p.x - pad_p,
+                base_p.y - pad_p,
+                base_p.width + pad_p * 2,
+                base_p.height + pad_p * 2,
+            )
             relleno = COLOR_PUERTA_RELLENO if p.get("abierta", True) else COLOR_PUERTA_CERRADA
             pygame.draw.rect(superficie, relleno, r_p, border_radius=2)
             pygame.draw.rect(superficie, COLOR_PUERTA_BORDE, r_p, width=2, border_radius=2)

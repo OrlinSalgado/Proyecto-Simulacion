@@ -65,6 +65,7 @@ class PantallaSimulacion:
         self.evacuaciones_por_salida = {}
         self.congestion_max_nivel = 0  # 0: Baja, 1: Moderada, 2: Alta
         self.congestion_max_lbl = "Baja"
+        self.historial_corridas = []
 
         x_inicio = self.sidebar_w + 28
         ancho_util = ANCHO - x_inicio - 24
@@ -129,6 +130,42 @@ class PantallaSimulacion:
     def refrescar_desde_estado(self):
         self.reiniciar_simulacion()
 
+    def _obtener_hitbox_puerta(self, puerta, margen=0.0):
+        """
+        Calcula la hitbox de una puerta según su orientación actual.
+
+        La orientación se obtiene de sus dimensiones:
+        - w > h: horizontal
+        - h > w: vertical
+
+        El margen se aplica sobre el lado más estrecho,
+        que representa el grosor del vano de la puerta.
+        """
+
+        x = puerta["x"]
+        y = puerta["y"]
+        w = puerta["w"]
+        h = puerta["h"]
+
+        if w >= h:
+            # Puerta horizontal:
+            # ampliar el grosor vertical.
+            return (
+                x,
+                y - margen,
+                w,
+                h + margen * 2
+            )
+
+        # Puerta vertical:
+        # ampliar el grosor horizontal.
+        return (
+            x - margen,
+            y,
+            w + margen * 2,
+            h
+        )
+
     def _punto_en_obstaculo(self, px, py, margen=0.006):
         for obs in self.estado.obstaculos:
             ox, oy, ow, oh = obs["x"], obs["y"], obs["w"], obs["h"]
@@ -136,29 +173,77 @@ class PantallaSimulacion:
                 return True
         return False
 
+    
     def _punto_en_puerta_cerrada(self, px, py, margen=0.004):
-        for p in self.estado.puertas:
-            if not p.get("abierta", True):
-                dx, dy, dw, dh = p["x"], p["y"], p["w"], p["h"]
-                if (dx - margen) <= px <= (dx + dw + margen) and (dy - margen) <= py <= (dy + dh + margen):
-                    return True
+
+        for puerta in self.estado.puertas:
+
+            if puerta.get("abierta", True):
+                continue
+
+            # Obtener las dimensiones actuales de la puerta.
+            x, y, w, h = self._obtener_hitbox_puerta(
+                puerta,
+                margen
+            )
+
+            if (
+                x <= px <= x + w
+                and y <= py <= y + h
+            ):
+                return True
+
         return False
 
+    
     def _en_puerta_abierta_o_salida(self, px, py):
+        margen_lateral = 0.002
+        margen_cruce = 0.015
+
         for p in self.estado.puertas:
             if p.get("abierta", True):
                 dx, dy, dw, dh = p["x"], p["y"], p["w"], p["h"]
-                # Solo dentro del vano de la puerta, con pequeña tolerancia frontal
+
                 if dw >= dh:
-                    if dx <= px <= (dx + dw) and (dy - 0.018) <= py <= (dy + dh + 0.018):
-                        return True
+                    # Puerta horizontal: se cruza verticalmente.
+                    dentro_x = (
+                        dx - margen_lateral
+                        <= px <=
+                        dx + dw + margen_lateral
+                    )
+
+                    dentro_y = (
+                        dy - margen_cruce
+                        <= py <=
+                        dy + dh + margen_cruce
+                    )
+
                 else:
-                    if (dx - 0.018) <= px <= (dx + dw + 0.018) and dy <= py <= (dy + dh):
-                        return True
+                    # Puerta vertical: se cruza horizontalmente.
+                    dentro_x = (
+                        dx - margen_cruce
+                        <= px <=
+                        dx + dw + margen_cruce
+                    )
+
+                    dentro_y = (
+                        dy - margen_lateral
+                        <= py <=
+                        dy + dh + margen_lateral
+                    )
+
+                if dentro_x and dentro_y:
+                    return True
+
         for s in self.estado.salidas:
             sx, sy, sw, sh = s["x"], s["y"], s["w"], s["h"]
-            if (sx - 0.02) <= px <= (sx + sw + 0.02) and (sy - 0.02) <= py <= (sy + sh + 0.02):
+
+            if (
+                sx - 0.02 <= px <= sx + sw + 0.02
+                and sy - 0.02 <= py <= sy + sh + 0.02
+            ):
                 return True
+
         return False
 
     def _posicion_valida(self, px, py):
@@ -658,6 +743,7 @@ class PantallaSimulacion:
             return None
 
         if self.btn_resultados.manejar_evento(evento):
+            self.registrar_corrida_si_aplica()
             return "resultados"
 
         return None
@@ -741,7 +827,7 @@ class PantallaSimulacion:
             )
 
             movido = False
-            for delta in (sesgo, 0.0, 0.25, -0.25, 0.5, -0.5):
+            for delta in (0.0, 0.2, -0.2, 0.4, -0.4):
                 if self._intentar_mover(ag, ang_base + delta, paso):
                     movido = True
                     break
@@ -749,32 +835,19 @@ class PantallaSimulacion:
             if movido:
                 ag["atascado_ticks"] = 0
                 if len(ag.get("ruta", [])) > 1:
-                    self._separacion_suave(ag, pendientes, radio_min=0.009, fuerza=0.0008)
+                    self._separacion_suave(ag, pendientes, radio_min=0.009, fuerza=0.0006)
             else:
-                ag["atascado_ticks"] = (
-                    ag.get("atascado_ticks", 0) + 1
-                )
-
-                # Si lleva varios intentos sin avanzar,
-                # calcular una ruta nueva desde su posición.
+                ag["atascado_ticks"] = ag.get("atascado_ticks", 0) + 1
                 if ag["atascado_ticks"] >= 10:
-
-                    ag["ruta"] = self._ruta_a_estrella(
-                        ag["x"], ag["y"]
-                    )
-
-                    ag["recalculos"] = (
-                        ag.get("recalculos", 0) + 1
-                    )
-
+                    self._despegar_hacia_centro(ag, paso_despegue=0.025)
+                    ag["ruta"] = self._ruta_a_estrella(ag["x"], ag["y"])
+                    ag["recalculos"] = ag.get("recalculos", 0) + 1
                     ag["atascado_ticks"] = 0
-
-                    # Si no existe una ruta disponible,
-                    # esperar antes de volver a intentarlo.
                     if not ag["ruta"]:
                         ag["reintento_ruta"] = 0.5
 
             if self._agente_llego_a_salida(ag):
+                self.registrar_corrida_si_aplica()
                 self._registrar_evacuacion(ag)
 
     def _formatear_tiempo(self, segundos):
@@ -824,7 +897,7 @@ class PantallaSimulacion:
         pygame.draw.rect(superficie, BORDE_SUAVE, self.plano_rect, width=1, border_radius=10)
 
         px, py, pw, ph = self.plano_rect.x, self.plano_rect.y, self.plano_rect.width, self.plano_rect.height
-
+        
         for z in self.estado.salas_pasillos:
             rz = pygame.Rect(
                 int(px + z["x"] * pw),
@@ -836,17 +909,26 @@ class PantallaSimulacion:
             pygame.draw.rect(superficie, relleno, rz, border_radius=4)
             pygame.draw.rect(superficie, BORDE_PLANO, rz, width=2, border_radius=4)
 
+        pad = 4
         for p in self.estado.puertas:
             rp = pygame.Rect(
-                int(px + p["x"] * pw),
-                int(py + p["y"] * ph),
-                max(8, int(p["w"] * pw)),
-                max(6, int(p["h"] * ph)),
+                round(px + p["x"] * pw) - pad,
+                round(py + p["y"] * ph) - pad,
+                max(10, round(p["w"] * pw)) + pad * 2,
+                max(8, round(p["h"] * ph)) + pad * 2,
             )
+
             abierta = p.get("abierta", True)
-            relleno = COLOR_PUERTA_ABIERTA_RELLENO if abierta else COLOR_PUERTA_CERRADA_RELLENO
+            relleno = (
+                COLOR_PUERTA_ABIERTA_RELLENO
+                if abierta
+                else COLOR_PUERTA_CERRADA_RELLENO
+            )
+
             pygame.draw.rect(superficie, relleno, rp, border_radius=2)
             pygame.draw.rect(superficie, COLOR_PUERTA_ABIERTA_BORDE, rp, width=2, border_radius=2)
+
+        
 
         for o in self.estado.obstaculos:
             ro = pygame.Rect(
@@ -987,3 +1069,51 @@ class PantallaSimulacion:
         if nivel > self.congestion_max_nivel:
             self.congestion_max_nivel = nivel
             self.congestion_max_lbl = lbl
+
+    def obtener_snapshot_actual(self, etiqueta=None):
+        total = len(self.agentes)
+        evacuados = sum(1 for a in self.agentes if a.get("evacuado"))
+        pendientes = max(0, total - evacuados)
+        tiempos = sorted(float(t) for t in self.tiempos_evacuacion)
+        prom = (sum(tiempos) / len(tiempos)) if tiempos else 0.0
+        completada = total > 0 and pendientes == 0
+
+        if not etiqueta:
+            nro = len(self.historial_corridas) + 1
+            etiqueta = f"Escenario {chr(64 + nro)}" if nro <= 26 else f"Escenario #{nro}"
+
+        return {
+            "nombre": etiqueta,
+            "subtitulo": (
+                f"{len(self.estado.salidas)} salidas · {total} personas · "
+                f"{self.estado.velocidad_base:.1f} m/s"
+            ),
+            "estado_txt": "Simulación completada" if completada else "En progreso / parcial",
+            "completada": completada,
+            "tiempo_total": float(self.tiempo_transcurrido),
+            "tiempo_promedio": float(prom),
+            "evacuados": evacuados,
+            "total": total,
+            "congestion_lbl": getattr(self, "congestion_max_lbl", "Baja"),
+            "congestion_nivel": getattr(self, "congestion_max_nivel", 0),
+        }
+
+    def registrar_corrida_si_aplica(self):
+        if not self.agentes or self.tiempo_transcurrido <= 0.05:
+            return
+        snap = self.obtener_snapshot_actual()
+        if not self.historial_corridas:
+            self.historial_corridas.append(snap)
+            return
+        ultimo = self.historial_corridas[-1]
+        # Actualiza el último si sigue siendo la misma corrida, o agrega uno nuevo si cambió el total/reinició
+        if (
+            ultimo["total"] == snap["total"]
+            and snap["tiempo_total"] >= ultimo["tiempo_total"]
+            and snap["evacuados"] >= ultimo["evacuados"]
+            and not (ultimo["completada"] and snap["tiempo_total"] < ultimo["tiempo_total"])
+        ):
+            snap["nombre"] = ultimo["nombre"]
+            self.historial_corridas[-1] = snap
+        else:
+            self.historial_corridas.append(snap)

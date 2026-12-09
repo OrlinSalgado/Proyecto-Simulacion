@@ -10,6 +10,7 @@ from screens.inicio import PantallaInicio
 from screens.escenario import PantallaEscenario
 from screens.simulacion import PantallaSimulacion
 from screens.resultados import PantallaResultados
+from screens.comparacion import PantallaComparacion
 
 
 def main():
@@ -34,13 +35,15 @@ def main():
         "escenario": PantallaEscenario(estado_escenario),
         "simulacion": PantallaSimulacion(estado_escenario),
         "resultados": PantallaResultados(estado_escenario),
-
+        "comparacion": PantallaComparacion(estado_escenario),
         # Aquí se irá agregando: "configuracion", "escenario", "simulacion", "resultados", "comparacion"
     }
     pantalla_actual = "inicio"
     siguiente = None
     pantallas["resultados"].sim = pantallas["simulacion"]
     pantallas["resultados"].refrescar_desde_estado()
+    pantallas["comparacion"].sim = pantallas["simulacion"]
+
 
     while True:
         # dt en segundos (útil para física/movimiento independiente del FPS)
@@ -66,6 +69,10 @@ def main():
                     pantallas["resultados"], "refrescar_desde_estado"
                 ):
                     pantallas["resultados"].refrescar_desde_estado()
+                elif pantalla_actual == "comparacion" and hasattr(
+                    pantallas["comparacion"], "refrescar_desde_estado"
+                ):
+                    pantallas["comparacion"].refrescar_desde_estado()
             elif siguiente is not None:
                 print(f"[DEBUG] Navegación solicitada hacia: '{siguiente}' (aún no implementada)")
 
