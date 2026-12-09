@@ -160,7 +160,7 @@ class PantallaConfiguracion:
         rng = random.Random(self._semilla_preview)
         puntos = []
         elementos = self.estado.salas_pasillos
-        n_dibujar = min(self.estado.cantidad_personas, 140)
+        n_dibujar = min(self.estado.cantidad_personas, 500)
 
         if not elementos or n_dibujar <= 0:
             self._puntos_preview = []
@@ -291,7 +291,7 @@ class PantallaConfiguracion:
                 self._regenerar_puntos_preview()
             elif self.btn_personas_mas.collidepoint(evento.pos):
                 self._cancelar_edicion_activa()
-                self.estado.cantidad_personas = min(300, self.estado.cantidad_personas + 1)
+                self.estado.cantidad_personas = min(500, self.estado.cantidad_personas + 1)
                 self._regenerar_puntos_preview()
             elif self.rect_personas.collidepoint(evento.pos):
                 self._confirmar_edicion_activa()
@@ -531,7 +531,7 @@ class PantallaConfiguracion:
             activo=activo_personas,
         )
         superficie.blit(
-            self.fuente_ayuda.render("Número de ocupantes que estarán dentro del edificio.", True, TEXTO_MUTED),
+            self.fuente_ayuda.render("Número de ocupantes que estarán dentro del edificio. max=500", True, TEXTO_MUTED),
             (col1_x, 276),
         )
 
@@ -644,7 +644,7 @@ class PantallaConfiguracion:
         if self.campo_activo == "personas":
             limpio = "".join(ch for ch in self.texto_edicion if ch.isdigit())
             if limpio:
-                val = max(5, min(300, int(limpio)))
+                val = max(5, min(500, int(limpio)))
                 if val != self.estado.cantidad_personas:
                     self.estado.cantidad_personas = val
                     self._regenerar_puntos_preview()

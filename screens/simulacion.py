@@ -108,7 +108,7 @@ class PantallaSimulacion:
         )
         self.btn_resultados = Boton(
             rect=(bx, by_base + 96, bw, 40),
-            texto="Ver Resultados",
+            texto="Guardar y Ver Resultados",
             fuente=self.fuente_btn,
             color=(22, 101, 52),
             color_hover=(21, 128, 61),
@@ -703,9 +703,10 @@ class PantallaSimulacion:
 
 
     def _agente_llego_a_salida(self, ag):
+        margen = 0.020
         for s in self.estado.salidas:
             sx, sy, sw, sh = s["x"], s["y"], s["w"], s["h"]
-            if (sx - 0.015) <= ag["x"] <= (sx + sw + 0.015) and (sy - 0.015) <= ag["y"] <= (sy + sh + 0.015):
+            if (sx - margen) <= ag["x"] <= (sx + sw + margen) and (sy - margen) <= ag["y"] <= (sy + sh + margen):
                 return True
         return False
 
@@ -874,7 +875,7 @@ class PantallaSimulacion:
                         ag["reintento_ruta"] = 0.5
 
             if self._agente_llego_a_salida(ag):
-                self.registrar_corrida_si_aplica()
+                #self.registrar_corrida_si_aplica()
                 self._registrar_evacuacion(ag)
 
     def _formatear_tiempo(self, segundos):
