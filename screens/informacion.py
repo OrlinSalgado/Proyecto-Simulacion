@@ -1,13 +1,9 @@
 # screens/informacion.py
 from pathlib import Path
-from ui import BarraLateral
 import pygame
 from config import (
     ALTO,
     ANCHO,
-    AZUL_BOTON,
-    AZUL_ITEM_ACTIVO,
-    AZUL_SIDEBAR,
     AZUL_TEXTO,
     BANNER_AZUL,
     BLANCO,
@@ -18,7 +14,7 @@ from config import (
     TEXTO_OSCURO,
     TEXTO_SECUNDARIO,
 )
-from ui import cargar_fuente
+from ui import BarraLateral, cargar_fuente
 
 
 class PantallaInformacion:
@@ -27,40 +23,23 @@ class PantallaInformacion:
         self.fuente_brand_sub = cargar_fuente(10, bold=True)
         self.fuente_nav = cargar_fuente(14, bold=True)
         self.fuente_h1 = cargar_fuente(28, bold=True)
-        self.fuente_sec = cargar_fuente(18, bold=True)
+        self.fuente_sec = cargar_fuente(24, bold=True)
         self.fuente_card_t = cargar_fuente(16, bold=True)
-        self.fuente_texto = cargar_fuente(14)
-        self.fuente_texto_bold = cargar_fuente(14, bold=True)
-        self.fuente_nota = cargar_fuente(12)
+        self.fuente_texto = cargar_fuente(18)
+        self.fuente_texto_bold = cargar_fuente(18, bold=True)
+        self.fuente_nota = cargar_fuente(16)
         self.fuente_footer = cargar_fuente(11)
 
-        self.sidebar = BarraLateral(ancho=240, incluir_informacion=True)  
+        self.sidebar = BarraLateral(ancho=240, incluir_informacion=True)
         self.sidebar_w = self.sidebar.ancho
 
-        self.sidebar_w = 240
-        self.items_nav = [
-            ("Inicio", "inicio", "home"),
-            ("Configuración", "configuracion", "gear"),
-            ("Simulación", "simulacion", "play"),
-            ("Resultados", "resultados", "list"),
-            ("Comparar escenarios", "comparacion", "compare"),
-            ("Información", "informacion", "info"),
-        ]
-        self.rects_nav = []
-        y_nav = 148
-        for label, clave, icono in self.items_nav:
-            self.rects_nav.append(
-                (pygame.Rect(16, y_nav, self.sidebar_w - 32, 40), label, clave, icono)
-            )
-            y_nav += 48
-
         self.scroll_y = 0
-        self.max_scroll = 600
+        self.max_scroll = 900
 
-        # Carga formula1.png ... formula4.png desde assets/
+        # Carga formula1.png ... formula7.png desde assets/
         carpeta_assets = Path(__file__).resolve().parent.parent / "assets"
         self.imagenes_formulas = {}
-        for idx in range(1, 5):
+        for idx in range(1, 8):
             nombre_archivo = f"formula{idx}.png"
             ruta = carpeta_assets / nombre_archivo
             if ruta.exists():
@@ -70,93 +49,128 @@ class PantallaInformacion:
 
         self.bloques = [
             {
-                "titulo": "1. Información general del sistema",
+                "titulo": "1. Información general del simulador",
                 "resumen": (
-                    "EVACSIM es un simulador bidimensional de evacuación en edificios de una sola planta, "
-                    "orientado a analizar tiempos de salida, rutas y zonas de congestión en un entorno controlado."
+                    "EVACSIM es un simulador computacional que permite representar y analizar la evacuación "
+                    "de personas dentro de un edificio ante una situación de emergencia. Permite configurar "
+                    "parámetros, ubicar espacios y obstáculos, observar el movimiento hacia las salidas y "
+                    "consultar estadísticas de los resultados."
                 ),
                 "puntos": [
-                    "Permite definir parámetros de ocupantes y del edificio, editar paredes, puertas y obstáculos, ejecutar la simulación y comparar escenarios.",
-                    "Enfoque práctico y académico para evaluar cómo cambios en la distribución o en la población afectan el flujo de evacuación.",
+                    "Objetivo: facilitar la experimentación y el análisis del proceso de evacuación mediante simulaciones visuales, observando cómo influyen el edificio y las condiciones de desplazamiento.",
+                    "Características principales: edición de escenarios en cuadrícula, cantidad de personas, velocidad base y variación, salas, pasillos, puertas, salidas y obstáculos, rutas con A*, seguimiento de evacuados y pendientes, tiempos total y promedio, análisis de resultados y comparación entre escenarios.",
                 ],
             },
             {
-                "titulo": "2. Fundamentación teórica y enfoque del modelo",
+                "titulo": "2. ¿Qué modelo sustenta a EVACSIM?",
                 "resumen": (
-                    "Se apoya en la clasificación de modelos computacionales de evacuación de Kuligowski, Peacock y Hoskins (2010), "
-                    "publicada por el National Institute of Standards and Technology (NIST)."
+                    "EVACSIM tiene un enfoque microscópico basado en agentes (ABM), orientado al movimiento "
+                    "individual de los ocupantes mediante A* y características individuales como velocidad y "
+                    "tiempo de reacción (cuando está implementado)."
                 ),
                 "puntos": [
-                    "Adopta un enfoque microscópico basado en agentes (ABM): cada ocupante tiene estado, retardo de reacción y trayectoria propia.",
-                    "A diferencia de un modelo puramente macroscópico o hidráulico, facilita observar cuellos de botella en puertas y comparar métricas entre configuraciones.",
+                    "Se apoya en la clasificación de modelos computacionales de evacuación de Kuligowski, Peacock y Hoskins (2010), publicada por el NIST.",
+                    "En dicha clasificación, EVACSIM se aproxima principalmente a un modelo de movimiento.",
                 ],
             },
             {
-                "titulo": "3. Cómo funciona el movimiento y la búsqueda de salida",
+                "titulo": "3. Modelo de simulación: enfoque basado en agentes",
                 "resumen": (
-                    "El movimiento separa la orientación global hacia las puertas de la interacción local entre personas y obstáculos."
+                    "Cada agente representa a una persona dentro del edificio que debe llegar a una salida, "
+                    "calculando su desplazamiento por separado (dos personas pueden tener velocidades y rutas "
+                    "distintas con un mismo objetivo)."
                 ),
                 "puntos": [
-                    "Búsqueda de dirección: una cuadrícula lógica calcula distancias o potencial hacia las salidas para orientar a los agentes sin recalcular rutas pesadas por persona en cada cuadro.",
-                    "Dinámica local y pre-evacuación: cada agente inicia tras un tiempo de pre-evacuación y ajusta su velocidad en coordenadas continuas evitando paredes, obstáculos y vecinos cercanos.",
+                    "Atributos del agente: Posición X, Y (ubicación en el escenario), Velocidad (rapidez), Ruta (secuencia de posiciones), Estado (situación actual), Tiempo de inicio (pre-evacuación) y Tiempo de evacuación (hasta llegar a una salida).",
+                    "Ciclo del modelo: (1) Inicialización de agentes, (2) Identificación de salidas y zonas transitables, (3) Cálculo de rutas con A*, (4) Desplazamiento según velocidad y dt, (5) Comprobación de llegada y registro, y (6) Actualización de indicadores hasta completar o cumplir la condición de fin.",
                 ],
             },
             {
-                "titulo": "4. Fórmulas principales del modelo",
+                "titulo": "4. Algoritmo A*: cálculo de rutas",
                 "resumen": (
-                    "Resumen matemático-analítico de las relaciones centrales que guían la simulación en tiempo discreto:"
+                    "A* busca una ruta desde la posición inicial hasta una salida considerando el costo del "
+                    "recorrido y una estimación de la distancia restante sobre la cuadrícula disponible."
                 ),
-                "puntos": [],
+                "puntos": [
+                    "Por qué se utiliza A*: evita obstáculos y zonas no transitables, evalúa alternativas, permite diagonales cuando están habilitadas y facilita recalcular rutas si cambian las condiciones.",
+                ],
                 "formulas_detalle": [
                     {
-                        "nombre": "A) Tiempo de evacuación individual y TET",
-                        "imagenes": ["formula1.png", "formula2.png"],
-                        "explicacion": (
-                            "Suma el tiempo de pre-evacuación (reacción/percepción) y el tiempo de desplazamiento hasta cruzar una salida; "
-                            "el TET es el máximo entre los ocupantes evacuados."
-                        ),
+                        "nombre": "Función de evaluación de A* (formula1)",
+                        "imagenes": ["formula1.png"],
+                        "explicacion": "Evalúa cada celda de la cuadrícula combinando costo acumulado y estimación hacia el objetivo.",
                     },
                     {
-                        "nombre": "B) Dirección por campo de potencial / gradiente",
-                        "imagenes": ["formula3.png"],
-                        "explicacion": (
-                            "A partir de un mapa de distancia o costo D hacia las puertas en la cuadrícula, el agente obtiene "
-                            "la dirección unitaria que reduce más rápido su distancia a la salida."
-                        ),
-                    },
-                    {
-                        "nombre": "C) Actualización continua con evasión local",
-                        "imagenes": ["formula4.png"],
-                        "explicacion": (
-                            "Actualiza la posición continua en cada paso dt usando una velocidad v_i(t) orientada hacia la salida "
-                            "y modulada por evasión frente a muros, obstáculos y otros agentes."
-                        ),
+                        "nombre": "Heurística de distancia euclidiana (formula2)",
+                        "imagenes": ["formula2.png"],
+                        "explicacion": "Estima la distancia restante hacia la meta mediante distancia euclidiana.",
                     },
                 ],
             },
+            {
+                    "titulo": "5. Fórmulas matemáticas principales",
+                    "resumen": (
+                        "Relaciones matemáticas utilizadas para describir distancias, velocidad individual, "
+                        "desplazamiento, tiempo total y tiempo promedio de evacuación:"
+                    ),
+                    "puntos": [],
+                    "formulas_detalle": [
+                        {
+                            "nombre": "5.1. Distancia entre dos posiciones (formula3)",
+                            "imagenes": ["formula3.png"],
+                            "explicacion": "Calcula la distancia entre la ubicación actual de una persona y otro punto del escenario (como su destino).",
+                        },
+                        {
+                            "nombre": "5.2. Velocidad individual (formula4)",
+                            "imagenes": ["formula4.png"],
+                            "explicacion": "Representa la velocidad individual al aplicar una variación aleatoria respecto a la velocidad base.",
+                        },
+                        {
+                            "nombre": "5.3. Desplazamiento de los agentes (formula5)",
+                            "imagenes": ["formula5.png"],
+                            "explicacion": "Actualiza la posición de cada persona conforme a su velocidad y dirección de movimiento.",
+                        },
+                        {
+                            "nombre": "5.4. Tiempo total de evacuación (formula6)",
+                            "imagenes": ["formula6.png"],
+                            "explicacion": "Corresponde al tiempo transcurrido hasta que el último ocupante termina de evacuar.",
+                        },
+                        {
+                            "nombre": "5.5. Tiempo promedio de evacuación (formula7)",
+                            "imagenes": ["formula7.png"],
+                            "explicacion": "Indica cuánto tardan, en promedio, las personas que lograron evacuar.",
+                        },
+                    ],
+                },
+                {
+                    "titulo": "6. Limitaciones del modelo",
+                    "resumen": (
+                        "El modelo representa de forma simplificada la búsqueda de salidas y el movimiento de "
+                        "los ocupantes en un entorno controlado."
+                    ),
+                    "puntos": [
+                        "No representa el desarrollo físico de la emergencia (incendios, terremotos, etc.), limitándose a una representación básica de búsqueda de salidas.",
+                        "No incorpora emociones, interacciones, pánico ni decisiones psicológicas complejas.",
+                        "No debe utilizarse para certificar la seguridad de un edificio ni sustituir un estudio profesional de evacuación.",
+                    ],
+                },
         ]
 
     def manejar_evento(self, evento):
-
         destino_nav = self.sidebar.manejar_evento(evento)
         if destino_nav:
             return destino_nav
-        
+
         if evento.type == pygame.MOUSEWHEEL:
             self.scroll_y -= evento.y * 45
             self.scroll_y = max(0, min(self.max_scroll, self.scroll_y))
             return None
 
-        if evento.type == pygame.MOUSEBUTTONDOWN and evento.button == 1:
-            for rect, _, clave, _ in self.rects_nav:
-                if rect.collidepoint(evento.pos):
-                    return clave
         return None
 
     def actualizar(self, dt):
         pass
 
-    
     def _calcular_lineas_envueltas(self, texto, fuente, max_ancho):
         palabras = texto.split(" ")
         lineas = []
@@ -176,7 +190,7 @@ class PantallaInformacion:
 
         return lineas
 
-    def _dibujar_texto_envuelto(self, superficie, texto, fuente, color, x, y, max_ancho, interlineado=20):
+    def _dibujar_texto_envuelto(self, superficie, texto, fuente, color, x, y, max_ancho, interlineado=40):
         lineas = self._calcular_lineas_envueltas(texto, fuente, max_ancho)
         curr_y = y
         for linea in lineas:
@@ -184,8 +198,7 @@ class PantallaInformacion:
             curr_y += interlineado
         return curr_y
 
-    def _preparar_imagenes_item(self, nombres_archivos, ancho_disponible, alto_max_img=64):
-        """Devuelve una lista de Surfaces ajustadas al ancho disponible sin deformar."""
+    def _preparar_imagenes_item(self, nombres_archivos, ancho_disponible, alto_max_img=490):
         preparadas = []
         for nombre in nombres_archivos:
             img = self.imagenes_formulas.get(nombre)
@@ -208,7 +221,7 @@ class PantallaInformacion:
 
     def _medir_bloque(self, bloque, w_main):
         inner_w = w_main - 48
-        alto = 18 + 30  # Padding superior + título
+        alto = 18 + 30
         lineas_resumen = self._calcular_lineas_envueltas(bloque["resumen"], self.fuente_texto, inner_w)
         alto += len(lineas_resumen) * 20
 
@@ -229,12 +242,11 @@ class PantallaInformacion:
 
     def dibujar(self, superficie):
         superficie.fill(FONDO_APP)
-        self.sidebar.dibujar(superficie, pantalla_activa="informacion")  
+        self.sidebar.dibujar(superficie, pantalla_activa="informacion")
 
         x_main = self.sidebar_w + 36
         w_main = ANCHO - x_main - 36
 
-        # Encabezado fijo superior
         superficie.blit(
             self.fuente_h1.render("Información y Fundamentación del Modelo", True, TEXTO_OSCURO),
             (x_main, 24),
@@ -248,14 +260,12 @@ class PantallaInformacion:
             (x_main, 60),
         )
 
-        # Badge superior derecho
         badge_cx = ANCHO - 165
         pygame.draw.circle(superficie, CIRCULO_SUAVE, (badge_cx, 42), 18)
         u_txt = self.fuente_nav.render("U", True, AZUL_TEXTO)
         superficie.blit(u_txt, u_txt.get_rect(center=(badge_cx, 42)))
         superficie.blit(self.fuente_nav.render("Equipo de proyecto", True, TEXTO_OSCURO), (badge_cx + 28, 33))
 
-        # Área desplazable
         area_clip = pygame.Rect(x_main - 4, 96, w_main + 8, ALTO - 112)
         superficie.set_clip(area_clip)
 
@@ -309,14 +319,12 @@ class PantallaInformacion:
                 pygame.draw.rect(superficie, BANNER_AZUL, box_f, border_radius=8)
 
                 y_box = y_cursor + 10
-                # Título de la fórmula
                 superficie.blit(
                     self.fuente_texto_bold.render(f_item["nombre"], True, AZUL_TEXTO),
                     (inner_x + 14, y_box),
                 )
                 y_box += 22 + 6
 
-                # Imagen(es) de la fórmula
                 x_img = inner_x + 14
                 for nombre_arch, img_surf in imgs_prep:
                     if img_surf is not None:
@@ -330,7 +338,6 @@ class PantallaInformacion:
 
                 y_box += alto_imgs + 8
 
-                # Descripción de la fórmula
                 self._dibujar_texto_envuelto(
                     superficie,
                     f_item["explicacion"],
